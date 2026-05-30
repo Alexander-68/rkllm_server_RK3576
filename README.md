@@ -143,16 +143,42 @@ content return HTTP 400 JSON errors.
 
 ## Web Chat
 
-Open this file directly in a browser:
+The repository includes a simple static web chat page that is useful as a
+manual smoke test for the server, model listing, model switching, and streaming
+chat.
+
+Start the API server first:
+
+```bash
+./rkllm_server --host 0.0.0.0 --port 8080
+```
+
+Then open this file directly in a browser:
 
 ```text
 web_chat/index.html
 ```
 
-The page talks to a running API server, defaults to
-`http://127.0.0.1:8080`, loads `/v1/models`, switches models through
-`/v1/current_model` when starting a new chat, and streams chat responses from
-`/v1/chat/completions`.
+Basic use:
+
+1. Keep the API base URL as `http://127.0.0.1:8080`, or change it if the server
+   is running elsewhere.
+2. Click `Connect` if it does not connect automatically.
+3. Select a model from the dropdown.
+4. Click `New chat` to switch the server to that model and clear the chat.
+5. Send a message and watch the assistant response stream into the page.
+
+The page calls:
+
+- `GET /v1/models` to populate the dropdown.
+- `GET /v1/current_model` to show the loaded model.
+- `POST /v1/current_model` when starting a new chat with a selected model.
+- `POST /v1/chat/completions` for streaming chat.
+
+The browser console prints messages prefixed with `[RKLLM Chat]`, including
+connection status, model-switch attempts, generation completion, and errors.
+Because the server sends CORS headers, the page can be opened as a local
+`file://` URL without a separate web server.
 
 ## Tests
 
