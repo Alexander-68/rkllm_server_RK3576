@@ -1,0 +1,3 @@
+rkllm_server
+tests/__pycache__/
+*.pyc

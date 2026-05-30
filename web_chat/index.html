@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RKLLM Chat</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --border: #d7dce2;
+      --text: #17202a;
+      --muted: #64717f;
+      --accent: #176b5b;
+      --accent-strong: #115044;
+      --danger: #9f2a2a;
+      --assistant: #eef2f6;
+      --user: #dceee9;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font: 15px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    aside {
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+      padding: 18px;
+    }
+
+    main {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      min-height: 100vh;
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      font-size: 22px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    label {
+      display: block;
+      margin: 14px 0 6px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    input,
+    select,
+    textarea,
+    button {
+      font: inherit;
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--text);
+      padding: 10px 11px;
+    }
+
+    textarea {
+      min-height: 92px;
+      resize: vertical;
+    }
+
+    button {
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+      font-weight: 650;
+    }
+
+    button.secondary {
+      background: #fff;
+      color: var(--accent);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .row > * {
+      min-width: 0;
+    }
+
+    .row button {
+      flex: 0 0 auto;
+    }
+
+    .stack {
+      display: grid;
+      gap: 10px;
+    }
+
+    .status {
+      margin-top: 14px;
+      min-height: 22px;
+      color: var(--muted);
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+
+    .status.error {
+      color: var(--danger);
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    .active-model {
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .messages {
+      overflow: auto;
+      padding: 18px;
+    }
+
+    .message {
+      max-width: 900px;
+      margin: 0 0 14px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .message.user {
+      margin-left: auto;
+      background: var(--user);
+    }
+
+    .message.assistant {
+      margin-right: auto;
+      background: var(--assistant);
+    }
+
+    .composer {
+      border-top: 1px solid var(--border);
+      background: var(--panel);
+      padding: 14px 18px;
+    }
+
+    .composer .row {
+      align-items: flex-end;
+    }
+
+    .composer textarea {
+      min-height: 54px;
+      max-height: 220px;
+    }
+
+    @media (max-width: 760px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+
+      aside {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      main {
+        min-height: 70vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <h1>RKLLM Chat</h1>
+
+      <label for="apiBase">API base URL</label>
+      <div class="row">
+        <input id="apiBase" value="http://127.0.0.1:8080" spellcheck="false">
+        <button id="connectBtn" class="secondary">Connect</button>
+      </div>
+
+      <label for="modelSelect">Model</label>
+      <div class="stack">
+        <select id="modelSelect"></select>
+        <div class="row">
+          <button id="newChatBtn">New chat</button>
+          <button id="refreshBtn" class="secondary">Refresh</button>
+        </div>
+      </div>
+
+      <div id="status" class="status"></div>
+    </aside>
+
+    <main>
+      <div class="topbar">
+        <strong>Chat</strong>
+        <div id="activeModel" class="active-model">Not connected</div>
+      </div>
+
+      <div id="messages" class="messages"></div>
+
+      <form id="chatForm" class="composer">
+        <div class="row">
+          <textarea id="prompt" placeholder="Type a message" required></textarea>
+          <button id="sendBtn" type="submit">Send</button>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <script>
+    const apiBaseInput = document.getElementById('apiBase');
+    const connectBtn = document.getElementById('connectBtn');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const newChatBtn = document.getElementById('newChatBtn');
+    const modelSelect = document.getElementById('modelSelect');
+    const statusEl = document.getElementById('status');
+    const activeModelEl = document.getElementById('activeModel');
+    const messagesEl = document.getElementById('messages');
+    const form = document.getElementById('chatForm');
+    const promptEl = document.getElementById('prompt');
+    const sendBtn = document.getElementById('sendBtn');
+
+    let messages = [];
+    let activeModel = '';
+
+    function logInfo(message, data) {
+      if (data === undefined) {
+        console.info(`[RKLLM Chat] ${message}`);
+      } else {
+        console.info(`[RKLLM Chat] ${message}`, data);
+      }
+    }
+
+    function logError(message, error) {
+      console.error(`[RKLLM Chat] ${message}`, error);
+    }
+
+    function apiBase() {
+      return apiBaseInput.value.replace(/\/+$/, '');
+    }
+
+    function setStatus(text, isError = false) {
+      if (isError) {
+        logError(text);
+      } else {
+        logInfo(text);
+      }
+      statusEl.textContent = text;
+      statusEl.classList.toggle('error', isError);
+    }
+
+    function setBusy(busy) {
+      connectBtn.disabled = busy;
+      refreshBtn.disabled = busy;
+      newChatBtn.disabled = busy;
+      sendBtn.disabled = busy;
+      modelSelect.disabled = busy;
+    }
+
+    function addMessage(role, content) {
+      messages.push({ role, content });
+      const el = document.createElement('div');
+      el.className = `message ${role}`;
+      el.textContent = content;
+      messagesEl.appendChild(el);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return el;
+    }
+
+    function clearChat() {
+      messages = [];
+      messagesEl.textContent = '';
+    }
+
+    async function parseJsonResponse(response) {
+      const text = await response.text();
+      let parsed = {};
+      try {
+        parsed = text ? JSON.parse(text) : {};
+      } catch {
+        parsed = { error: { message: text || response.statusText } };
+      }
+      if (!response.ok) {
+        const message = parsed.error && parsed.error.message ? parsed.error.message : response.statusText;
+        throw new Error(message);
+      }
+      return parsed;
+    }
+
+    async function loadModels() {
+      logInfo(`Fetching models from ${apiBase()}`);
+      const [modelsResponse, currentResponse] = await Promise.all([
+        fetch(`${apiBase()}/v1/models`),
+        fetch(`${apiBase()}/v1/current_model`)
+      ]);
+
+      const models = await parseJsonResponse(modelsResponse);
+      const current = await parseJsonResponse(currentResponse);
+      activeModel = current.id || '';
+      logInfo('Connected to API server', current);
+      activeModelEl.textContent = activeModel ? `Active: ${activeModel}` : 'No active model';
+
+      modelSelect.textContent = '';
+      for (const model of models.data || []) {
+        const option = document.createElement('option');
+        option.value = model.id;
+        option.textContent = model.id;
+        option.selected = model.id === activeModel;
+        modelSelect.appendChild(option);
+      }
+      logInfo(`Loaded ${modelSelect.options.length} model(s)`);
+    }
+
+    async function switchModel(model) {
+      logInfo(`Switching model to ${model}`);
+      const response = await fetch(`${apiBase()}/v1/current_model`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model })
+      });
+      const current = await parseJsonResponse(response);
+      activeModel = current.id || model;
+      activeModelEl.textContent = `Active: ${activeModel}`;
+      logInfo('Model switch complete', current);
+    }
+
+    async function startNewChat() {
+      const model = modelSelect.value;
+      if (!model) {
+        throw new Error('No model selected');
+      }
+      setBusy(true);
+      setStatus(`Loading ${model}...`);
+      await switchModel(model);
+      clearChat();
+      setStatus(`Ready: ${model}`);
+      setBusy(false);
+    }
+
+    async function sendMessage(text) {
+      addMessage('user', text);
+      const requestMessages = messages.slice();
+      const assistantEl = addMessage('assistant', '');
+      logInfo(`Sending chat request with ${requestMessages.length} message(s)`);
+
+      const response = await fetch(`${apiBase()}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stream: true, messages: requestMessages })
+      });
+
+      if (!response.ok || !response.body) {
+        await parseJsonResponse(response);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let assistantText = '';
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) {
+          break;
+        }
+
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split('\n\n');
+        buffer = parts.pop();
+
+        for (const part of parts) {
+          const line = part.split('\n').find(item => item.startsWith('data: '));
+          if (!line) {
+            continue;
+          }
+
+          const data = line.slice(6);
+          if (data === '[DONE]') {
+            logInfo('Generation complete');
+            continue;
+          }
+
+          const chunk = JSON.parse(data);
+          const delta = chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
+          if (delta && delta.content) {
+            assistantText += delta.content;
+            assistantEl.textContent = assistantText;
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+          }
+        }
+      }
+
+      messages[messages.length - 1].content = assistantText;
+      logInfo(`Assistant response length: ${assistantText.length} character(s)`);
+    }
+
+    async function connect() {
+      setBusy(true);
+      setStatus('Connecting...');
+      await loadModels();
+      setStatus('Connected');
+      setBusy(false);
+    }
+
+    connectBtn.addEventListener('click', () => {
+      connect().catch(error => {
+        setBusy(false);
+        logError('Connect failed', error);
+        setStatus(error.message, true);
+      });
+    });
+
+    refreshBtn.addEventListener('click', () => {
+      connect().catch(error => {
+        setBusy(false);
+        logError('Refresh failed', error);
+        setStatus(error.message, true);
+      });
+    });
+
+    newChatBtn.addEventListener('click', () => {
+      startNewChat().catch(error => {
+        setBusy(false);
+        logError('New chat failed', error);
+        setStatus(error.message, true);
+      });
+    });
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const text = promptEl.value.trim();
+      if (!text) {
+        return;
+      }
+      promptEl.value = '';
+      setBusy(true);
+      setStatus('Generating...');
+      sendMessage(text).then(() => {
+        setBusy(false);
+        setStatus('Ready');
+      }).catch(error => {
+        setBusy(false);
+        logError('Chat request failed', error);
+        setStatus(error.message, true);
+      });
+    });
+
+    window.addEventListener('online', () => {
+      logInfo('Browser network is online');
+      setStatus('Browser network is online');
+    });
+
+    window.addEventListener('offline', () => {
+      logError('Browser network is offline');
+      setStatus('Browser network is offline', true);
+    });
+
+    connect().catch(error => {
+      setBusy(false);
+      logError('Initial connect failed', error);
+      setStatus(error.message, true);
+    });
+  </script>
+</body>
+</html>
